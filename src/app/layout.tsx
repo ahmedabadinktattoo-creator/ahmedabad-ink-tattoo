@@ -5,13 +5,14 @@ import { SiteHeader } from "@/components/site-header";
 import { ContactDock } from "@/components/contact-dock";
 import { ConsentManager } from "@/components/consent-manager";
 import { studioLinks } from "@/data/links";
+import { SITE_URL, absoluteUrl, jsonLd } from "@/lib/site-url";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 const display = Cormorant_Garamond({ subsets: ["latin"], variable: "--font-display", weight: ["400", "500", "600"], display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://ahmedabadinktattoo.com"),
+  metadataBase: new URL(SITE_URL),
   title: { default: "Ahmedabad Ink Tattoo | Premium Tattoo Studio Since 2014", template: "%s | Ahmedabad Ink Tattoo" },
   description: "Ahmedabad's premium custom tattoo studio since 2014. Explore original tattoo work and meet artists specialising in realism, fine line, mandala, portraits and blackwork.",
   keywords: ["tattoo studio Ahmedabad", "tattoo artist Ahmedabad", "tattoo shop Nikol", "custom tattoo Ahmedabad", "body piercing Ahmedabad", "tattoo removal Ahmedabad"],
@@ -32,7 +33,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     "@context": "https://schema.org",
     "@type": "TattooParlor",
     name: "Ahmedabad Ink Tattoo",
-    url: "https://ahmedabadinktattoo.com",
+    "@id": `${SITE_URL}/#studio`,
+    url: SITE_URL,
     foundingDate: "2014",
     openingHours: studioLinks.openingHours,
     telephone: "+91 88668 48681",
@@ -48,8 +50,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     areaServed: "Ahmedabad, Gujarat",
     geo: { "@type": "GeoCoordinates", latitude: 23.0464305, longitude: 72.6668693 },
     sameAs: [studioLinks.facebook, studioLinks.instagram, studioLinks.x, studioLinks.youtube, studioLinks.pinterest, studioLinks.tumblr],
-    logo: "https://ahmedabadinktattoo.com/logo.png",
-    image: "https://ahmedabadinktattoo.com/opengraph-image",
+    logo: absoluteUrl("/logo.png"),
+    image: absoluteUrl("/opengraph-image"),
     priceRange: "₹₹",
     contactPoint: {
       "@type": "ContactPoint",
@@ -73,7 +75,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   };
   return (
     <html lang="en" className={`${inter.variable} ${display.variable}`}>
-      <body><SiteHeader /><main>{children}</main><SiteFooter /><ContactDock /><ConsentManager googleAnalyticsId={googleAnalyticsId} googleTagManagerId={googleTagManagerId} metaPixelId={metaPixelId} clarityProjectId={clarityProjectId} /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(studioSchema) }} /></body>
+      <body><SiteHeader /><main>{children}</main><SiteFooter /><ContactDock /><ConsentManager googleAnalyticsId={googleAnalyticsId} googleTagManagerId={googleTagManagerId} metaPixelId={metaPixelId} clarityProjectId={clarityProjectId} /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(studioSchema) }} /></body>
     </html>
   );
 }
