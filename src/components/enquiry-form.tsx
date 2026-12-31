@@ -12,6 +12,7 @@ export function EnquiryForm() {
   const [values, setValues] = useState(initialState);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "saved" | "error">("idle");
   const startedAt = useRef(Date.now());
+  const attempt = useRef({ values: initialState, id: "" });
   const sending = useRef(false);
   const [reference, setReference] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -31,14 +32,24 @@ export function EnquiryForm() {
     sending.current = true;
     setStatus("sending");
     try {
-      const eventId = crypto.randomUUID();
+      if (attempt.current.values !== values || !attempt.current.id) attempt.current = { values, id: crypto.randomUUID() };
+      const eventId = attempt.current.id;
       const marketingConsent = values.marketingConsent || hasMarketingConsent();
       if (values.marketingConsent) grantMarketingConsent();
       const attribution = captureMarketingAttribution(marketingConsent);
-      const response = await fetch("/api/enquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...values, marketingConsent, attribution, eventId, startedAt: startedAt.current }) });
+      const payload = { ...values, marketingConsent, attribution, eventId, startedAt: startedAt.current };
+      const request = (checkReceipt: boolean) => fetch("/api/enquiries", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, checkReceipt }),
+      });
+      let response = await request(false).catch(() => null);
+      if (!response || response.status >= 500) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        response = await request(true);
+      }
       const result = await response.json() as { error?: string; saved?: boolean; notified?: boolean; reference?: string; eventId?: string };
       if (!response.ok) throw new Error(result.error ?? "Enquiry could not be sent.");
-      if (!result.saved || !result.reference) throw new Error("Enquiry was not confirmed as saved.");
+      if ((!result.saved && !result.notified) || !result.reference) throw new Error("Enquiry was not confirmed as saved.");
       setReference(result.reference);
       setRequestedSlot(values.preferredDate ? `${values.preferredDate} at ${slotLabel(values.preferredTime)} IST` : "");
       setValues(initialState);
@@ -47,7 +58,7 @@ export function EnquiryForm() {
       // Measurement must never turn a successfully saved enquiry into an error.
       try { trackEnquiryLead(result.reference, result.eventId ?? eventId); } catch { /* Keep the saved confirmation. */ }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Please try again.");
+      setErrorMessage(error instanceof TypeError ? "We couldn’t confirm receipt. Please check your email before trying again." : error instanceof Error ? error.message : "Please try again.");
       setStatus("error");
     } finally {
       sending.current = false;
@@ -59,7 +70,7 @@ export function EnquiryForm() {
     <h3>Thank you. Your idea is with us.</h3>
     <p>Your reference: <strong>{reference}</strong></p>
     {requestedSlot && <p>Requested consultation: <strong>{requestedSlot}</strong><br />This time is not reserved yet. Our team will confirm availability by email or WhatsApp.</p>}
-    <p>{status === "sent" ? "A confirmation email has been requested. Please check your inbox and spam folder." : "Your request is saved, but we couldn’t send the email notification. You do not need to submit again."}</p>
+    <p>{status === "sent" ? "A confirmation email has been requested. Please check your inbox and spam folder." : "Your request is saved. Email delivery hasn’t been confirmed yet. You do not need to submit again."}</p>
     <ol><li>Our studio team reviews your idea and service request.</li><li>We contact you by email or WhatsApp to discuss the details.</li><li>We agree a date and confirm your appointment with you.</li></ol>
     <p>Have a reference photo? Send it on WhatsApp with your enquiry reference.</p>
     <a className="button whatsapp-button" href={`https://wa.me/918866848681?text=${encodeURIComponent(`Hi Ahmedabad Ink Tattoo, my enquiry reference is ${reference}. I would like to share a reference photo or discuss my consultation.`)}`} target="_blank" rel="noreferrer">Continue on WhatsApp</a>

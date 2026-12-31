@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { whatsappNumber } from "@/lib/phone";
 import { slotLabel, validatePreferredSlot } from "@/lib/consultation-slots";
 import { NextResponse } from "next/server";
@@ -71,9 +72,24 @@ export async function POST(request: Request) {
     const studioEmail = process.env.STUDIO_EMAIL ?? "ahmedabadinktattoo@gmail.com";
     const emailReady = Boolean(key && from && studioEmail);
 
+    // Bind the primary key to one submission and its content, including on a lost response.
+    const hash = createHash("sha256").update(JSON.stringify([eventId, name, email, phone, style, placement, size, idea])).digest("hex");
+    const id = [hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join("-");
+    async function receipt() {
+      if (backendReady) {
+        const { data } = await getSupabaseAdmin().from("consultation_enquiries")
+          .select("reference,notification_delivery").eq("id", id).maybeSingle();
+        if (data) return NextResponse.json({ ok: true, saved: true, reference: data.reference, eventId,
+          notified: Boolean(data.notification_delivery?.customer && data.notification_delivery?.studio) });
+      }
+      return NextResponse.json({ error: "We couldn’t verify your request. Please check your email or contact the studio." }, { status: 503 });
+    }
+    if (data.checkReceipt === true) return receipt();
+
     let saved = false;
     if (backendReady) {
       const { error } = await getSupabaseAdmin().from("consultation_enquiries").insert({
+        id,
         reference,
         created_at: createdAt,
         marketing_event_id: eventId,
@@ -102,6 +118,7 @@ export async function POST(request: Request) {
         marketing_consent: marketingConsent,
       });
       if (error) {
+        if (error.code === "23505") return receipt();
         console.error("enquiry.database_insert_failed", { code: error.code, message: error.message });
       } else {
         saved = true;
@@ -150,11 +167,12 @@ export async function POST(request: Request) {
       { from, to: [email], reply_to: studioEmail, subject: `Consultation request received · ${reference}`, html: reply + `<p style="font-family:Arial,sans-serif">Reference: ${reference}<br />${escapeHtml(slotSummary || "Our team will help you choose a suitable date.")}<br />Your appointment is not confirmed until our studio contacts you.</p>` },
       { from, to: [studioEmail], reply_to: email, subject: `New tattoo enquiry · ${name}`, html: studio },
     ];
-    const results = await Promise.all(payloads.map(async (payload) => {
+    const outcomes = await Promise.allSettled(payloads.map(async (payload) => {
       const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!response.ok) console.error("enquiry.email_delivery_failed", { status: response.status, response: await response.text() });
       return response.ok;
     }));
+    const results = outcomes.map(result => result.status === "fulfilled" && result.value);
     const notified = results.every(Boolean);
 
     if (saved) {

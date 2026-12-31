@@ -40,6 +40,7 @@ export default async function AdminDashboard() {
   if (configured && !admin) redirect("/dashboard");
 
   let bookings: AdminBooking[] = demoBookings;
+  let enquiryError = false;
   let enquiries: AdminEnquiry[] = [];
   let portfolioCount = 9;
   let postCount = 3;
@@ -53,6 +54,7 @@ export default async function AdminDashboard() {
       supabase.from("blog_posts").select("id", { count: "exact", head: true }),
     ]);
     bookings = (bookingsResult.data ?? []) as AdminBooking[];
+    enquiryError = Boolean(enquiriesResult.error);
     enquiries = (enquiriesResult.data ?? []) as AdminEnquiry[];
     portfolioCount = portfolioResult.count ?? 0;
     postCount = postsResult.count ?? 0;
@@ -74,11 +76,11 @@ export default async function AdminDashboard() {
     <header className="admin-top"><div><p className="eyebrow gold-text">Studio control room</p><h1>Booking command centre.</h1><p>Customer details, references and appointment status in one place.</p></div><div>{!configured && <span className="preview-pill">Preview data</span>}{configured && <SignOutButton />}</div></header>
     <nav className="admin-nav"><a href="#overview">Overview</a><a href="#enquiries">Enquiries</a><a href="#bookings">Bookings</a><a href="#content">Content studio</a><Link href="/">View website ↗</Link></nav>
     <section className="metric-grid" id="overview"><article><span>New enquiries</span><strong>{enquiries.filter((item) => item.status === "new").length}</strong><small>{enquiries.length} total</small></article><article><span>Upcoming consultations</span><strong>{bookings.length}</strong><small>Latest 50</small></article><article><span>Deposits collected</span><strong>₹{revenue.toLocaleString("en-IN")}</strong><small>{confirmed.length} confirmed</small></article><article><span>Portfolio pieces</span><strong>{portfolioCount}</strong><small>Published work</small></article><article><span>Blog drafts</span><strong>{postCount}</strong><small>Content pipeline</small></article></section>
-    <section className="admin-panel" id="enquiries"><div className="admin-heading"><div><p className="eyebrow gold-text">Lead inbox</p><h2>Website enquiries</h2></div><p>Every completed enquiry form is stored here, even if an email notification has a delivery problem.</p></div>
+    <section className="admin-panel" id="enquiries"><div className="admin-heading"><div><p className="eyebrow gold-text">Lead inbox</p><h2>Website enquiries</h2></div><p>The latest 100 saved enquiries appear here. Refresh to see new requests.</p></div>
       <div className="admin-table"><div className="table-row table-head enquiry-expanded"><span>Client</span><span>Received</span><span>Tattoo request</span><span>Idea</span><span>Status</span></div>
-        {enquiries.length ? enquiries.map((enquiry) => <div className="table-row enquiry-expanded" key={enquiry.id}>
+        {enquiryError ? <p role="alert">Could not load enquiries. Please refresh or sign in again.</p> : enquiries.length ? enquiries.map((enquiry) => <div className="table-row enquiry-expanded" key={enquiry.id}>
           <span><strong>{enquiry.customer_name}</strong><small>{enquiry.reference}<br /><a href={`mailto:${enquiry.email}`}>{enquiry.email}</a><br /><a href={`https://wa.me/${whatsappNumber(enquiry.phone)}`} target="_blank" rel="noreferrer">{enquiry.phone} ↗</a></small></span>
-          <span>{new Date(enquiry.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}<small>{new Date(enquiry.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}<br />Email: {enquiry.notification_delivery?.customer && enquiry.notification_delivery?.studio ? "delivered" : "dashboard only"}<br />CRM: {enquiry.marketing_delivery?.crm ?? "not recorded"}<br />Meta: {enquiry.marketing_delivery?.meta ?? "not recorded"}</small>{enquiry.marketing_event_id && (enquiry.marketing_delivery?.crm !== "sent" || !["sent", "no_consent", "expired"].includes(enquiry.marketing_delivery?.meta ?? "")) && <form action={retryEnquiryDelivery}><input type="hidden" name="reference" value={enquiry.reference} /><button>Retry incomplete deliveries</button><small>Retries CRM/Meta only, not customer emails.</small></form>}</span>
+          <span>{new Date(enquiry.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}<small>{new Date(enquiry.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}<br />Customer email: {enquiry.notification_delivery?.customer ? "sent" : "unconfirmed"}<br />Studio email: {enquiry.notification_delivery?.studio ? "sent" : "unconfirmed"}<br />CRM: {enquiry.marketing_delivery?.crm ?? "not recorded"}<br />Meta: {enquiry.marketing_delivery?.meta ?? "not recorded"}</small>{enquiry.marketing_event_id && (enquiry.marketing_delivery?.crm !== "sent" || !["sent", "no_consent", "expired"].includes(enquiry.marketing_delivery?.meta ?? "")) && <form action={retryEnquiryDelivery}><input type="hidden" name="reference" value={enquiry.reference} /><button>Retry incomplete deliveries</button><small>Retries CRM/Meta only, not customer emails.</small></form>}</span>
           <span>{enquiry.tattoo_style}<small>{enquiry.placement} · {enquiry.approximate_size}</small></span>
           <span><small className="booking-detail">{enquiry.idea}</small></span>
           <span><form action={updateEnquiryStatus}><input type="hidden" name="id" value={enquiry.id} /><select name="status" defaultValue={enquiry.status}><option value="new">New</option><option value="contacted">Contacted</option><option value="booked">Booked</option><option value="closed">Closed</option></select><button>Save</button></form></span>
